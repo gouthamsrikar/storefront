@@ -1,15 +1,21 @@
-FROM openjdk:17-jdk-slim
-
+FROM openjdk:17-jdk AS build
 WORKDIR /app
+COPY pom.xml .
+COPY src src
 
-# Copy built jar
-COPY target/*.jar app.jar
+# Copy Maven wrapper
+COPY mvnw .
+COPY .mvn .mvn
 
-# Render provides PORT dynamically
-ENV PORT=8080
+# Set execution permission for the Maven wrapper
+RUN chmod +x ./mvnw
+RUN ./mvnw clean package -DskipTests
 
-# JVM tuning (optional but recommended)
-ENV JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
+# Stage 2: Create the final Docker image using OpenJDK 19
+FROM openjdk:17-jdk
+VOLUME /tmp
 
-# Run Spring Boot on dynamic port
-ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -Dserver.port=$PORT -jar app.jar"]
+# Copy the JAR from the build stage
+COPY --from=build /app/target/*.jar app.jar
+ENTRYPOINT ["java","-jar","/app.jar"]
+EXPOSE 8080
